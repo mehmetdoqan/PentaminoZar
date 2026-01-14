@@ -1,0 +1,1090 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pentomino + Zar</title>
+<style>
+  :root{
+    --bg:#f6f6f6;
+    --card:#ffffff;
+    --ink:#111827;
+    --muted:#6b7280;
+    --shadow:0 10px 30px rgba(0,0,0,.08);
+    --radius:18px;
+
+    /* ✅ Otomatik ölçek (JS ayarlıyor) */
+    --uiScale: 1;
+  }
+  *{box-sizing:border-box}
+  html, body { height:100%; }
+
+  body{
+    margin:0;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;
+    background:var(--bg);
+    color:var(--ink);
+  }
+
+  /* ✅ Ölçek kökü */
+  .scaleRoot{
+    transform: scale(var(--uiScale));
+    transform-origin: top center;
+    /* ölçekleyince yanlarda boşluk olmasın diye genişliği telafi et */
+    width: calc(100% / var(--uiScale));
+    margin: 0 auto;
+  }
+
+  /* ✅ wrap tam ekran kolon */
+  .wrap{
+    max-width:1200px;
+    margin:auto;
+    height:100vh;
+    padding:14px;
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+  }
+
+  /* TOP BAR */
+  .topbar{
+    flex:0 0 auto;
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    align-items:center;
+    justify-content:space-between;
+    background:var(--card);
+    border-radius:var(--radius);
+    box-shadow:var(--shadow);
+    padding:12px 14px;
+  }
+  .title b{font-size:16px}
+  .title small{color:var(--muted); font-weight:700}
+
+  .controls{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    align-items:center;
+  }
+  .control{
+    display:flex;
+    gap:8px;
+    align-items:center;
+    background:#fff;
+    border:1px solid #e5e7eb;
+    border-radius:12px;
+    padding:6px 10px;
+    font-weight:800;
+  }
+  .control label{font-size:12px;color:var(--muted);font-weight:900}
+  select{
+    border:1px solid #e5e7eb;
+    border-radius:10px;
+    padding:6px 8px;
+    font-weight:900;
+    background:#fff;
+    outline:none;
+  }
+  .btns{display:flex; gap:6px; flex-wrap:wrap;}
+  button{
+    border:1px solid #e5e7eb;
+    background:#fff;
+    border-radius:12px;
+    padding:8px 10px;
+    font-weight:900;
+    cursor:pointer;
+    box-shadow:0 6px 16px rgba(0,0,0,.06);
+    touch-action:manipulation;
+  }
+  button:active{transform:translateY(1px)}
+  button[disabled]{opacity:.4; cursor:not-allowed}
+
+  /* MAIN */
+  .main{
+    flex:1 1 auto;
+    min-height:0;
+    display:grid;
+    gap:12px;
+    overflow:hidden;
+  }
+  @media (max-width:767px){
+    .main{grid-template-columns:1fr; overflow:auto;}
+    body{ overflow:auto; }
+  }
+  @media (min-width:768px){
+    .main{grid-template-columns: 2fr 1fr; align-items:stretch;}
+    body{ overflow:hidden; } /* PC: tek ekran hedef */
+  }
+
+  .panel{
+    background:var(--card);
+    border-radius:var(--radius);
+    box-shadow:var(--shadow);
+    padding:12px;
+    overflow:auto;
+    min-height:0;
+  }
+  .panel h3{
+    margin:0 0 8px 0;
+    font-size:13px;
+    color:var(--muted);
+    font-weight:950;
+    display:flex;
+    justify-content:space-between;
+    gap:10px;
+    flex-wrap:wrap;
+  }
+  canvas{
+    width:100%;
+    height:auto;
+    display:block;
+    border-radius:14px;
+    background:#fafafa;
+    border:1px solid #eef2f7;
+    touch-action:none;
+  }
+  .footer{
+    font-size:12px;
+    color:var(--muted);
+    margin-top:6px;
+    font-weight:700;
+  }
+  .kbd{
+    background:#f3f4f6;
+    border:1px solid #e5e7eb;
+    border-radius:8px;
+    padding:2px 6px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+    font-size:12px;
+    color:#111827;
+  }
+
+  /* Dice UI */
+  .diceBox{
+    margin-top:10px;
+    padding-top:10px;
+    border-top:1px dashed #e5e7eb;
+    display:grid;
+    gap:10px;
+  }
+  .diceRow{
+    display:flex;
+    gap:10px;
+    align-items:center;
+    flex-wrap:wrap;
+  }
+  .die{
+    width:56px;
+    height:56px;
+    border-radius:14px;
+    border:2px solid #111827;
+    background:#fff;
+    box-shadow:0 6px 16px rgba(0,0,0,.06);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-weight:1000;
+    font-size:22px;
+    user-select:none;
+  }
+  .dieLabel{ font-size:12px; color:var(--muted); font-weight:900; }
+  .diceBtns{display:flex; gap:6px; flex-wrap:wrap;}
+  .chips{display:flex; gap:6px; flex-wrap:wrap; align-items:center;}
+  .chip{
+    border:1px solid #e5e7eb;
+    background:#fff;
+    border-radius:999px;
+    padding:6px 10px;
+    font-weight:900;
+    cursor:pointer;
+    box-shadow:0 6px 16px rgba(0,0,0,.06);
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .chip small{color:var(--muted); font-weight:900;}
+
+  @keyframes dieShake {
+    0% { transform: rotate(0deg) translateY(0); }
+    20% { transform: rotate(-6deg) translateY(-1px); }
+    40% { transform: rotate(6deg) translateY(1px); }
+    60% { transform: rotate(-4deg) translateY(-1px); }
+    80% { transform: rotate(4deg) translateY(1px); }
+    100% { transform: rotate(0deg) translateY(0); }
+  }
+  .die.rolling{ animation: dieShake 0.18s linear infinite; }
+</style>
+</head>
+
+<body>
+<div class="scaleRoot" id="scaleRoot">
+  <div class="wrap" id="wrap">
+
+    <div class="topbar">
+      <div class="title">
+        <b>Pentomino Puzzle + Zar</b><br>
+        <small>Palette’te seç → döndür/ayna → sürükle → grid’e bırak • Zar 1×1 blok yerleştirir (max 4)</small>
+      </div>
+
+      <div class="controls">
+        <div class="control"><label>Satır</label><select id="rowsSel"></select></div>
+        <div class="control"><label>Sütun</label><select id="colsSel"></select></div>
+
+        <div class="btns">
+          <button id="btnRotate" disabled>⟳ Döndür</button>
+          <button id="btnMirror" disabled>⇋ Ayna</button>
+          <button id="btnDelete" disabled>🗑 Sil</button>
+          <button id="btnReset">↺ Sıfırla</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="main">
+      <div class="panel" id="boardPanel">
+        <h3>
+          <span>Board</span>
+          <span>Klavye: <span class="kbd">R</span> Döndür • <span class="kbd">M</span> Ayna • <span class="kbd">Del</span> Sil</span>
+        </h3>
+        <canvas id="board"></canvas>
+        <div class="footer">
+          Grid: <span class="kbd" id="boardSizeLabel"></span> • Seçili: <span class="kbd" id="selLabel">yok</span>
+        </div>
+      </div>
+
+      <div class="panel" id="rightPanel">
+        <h3>
+          <span>Parça Paleti</span>
+          <span>12 pentomino</span>
+        </h3>
+        <canvas id="palette"></canvas>
+        <div class="footer">Kullanılan parça soluklaşır (tekrar seçilemez)</div>
+
+        <div class="diceBox">
+          <div class="diceRow">
+            <div>
+              <div class="dieLabel">Sütun (Harf)</div>
+              <div class="die" id="dieCol">A</div>
+            </div>
+            <div>
+              <div class="dieLabel">Satır (Sayı)</div>
+              <div class="die" id="dieRow">1</div>
+            </div>
+
+            <div class="diceBtns">
+              <button id="btnRoll">🎲 Zar At</button>
+              <button id="btnUndoDie" disabled>↩ Son Zarı Sil</button>
+              <button id="btnClearDice" disabled>🧽 Zarları Temizle</button>
+            </div>
+          </div>
+
+          <div class="footer">
+            Üretilen koordinatlar (max 4): <span class="kbd" id="diceCount">0/4</span> •
+            Etikete tıklarsan o 1×1 bloğu kaldırır.
+          </div>
+
+          <div class="chips" id="diceChips"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* =========================
+   ✅ AUTO FIT SCALE (PC)
+   - İçerik yüksekliği 100vh'yi aşıyorsa otomatik küçültür
+========================= */
+const wrapEl = document.getElementById("wrap");
+function updateUIScale(){
+  const isPC = window.matchMedia("(min-width: 768px)").matches;
+  if(!isPC){
+    document.documentElement.style.setProperty("--uiScale", "1");
+    return;
+  }
+
+  // önce 1 yapıp ölç
+  document.documentElement.style.setProperty("--uiScale", "1");
+  // layout flush
+  void wrapEl.offsetHeight;
+
+  const viewportH = window.innerHeight;
+  const contentH = wrapEl.scrollHeight;
+
+  if(contentH <= viewportH){
+    document.documentElement.style.setProperty("--uiScale", "1");
+    return;
+  }
+
+  let s = viewportH / contentH;
+
+  // sınırlar: istersen min'i 0.7 yapabiliriz
+  s = Math.max(0.75, Math.min(1, s));
+  document.documentElement.style.setProperty("--uiScale", String(s));
+}
+
+let scaleRaf = 0;
+function scheduleScale(){
+  cancelAnimationFrame(scaleRaf);
+  scaleRaf = requestAnimationFrame(()=>updateUIScale());
+}
+
+/* =========================
+   12 Pentomino
+========================= */
+const PENTOMINOES = {
+  F: [[0,1],[1,0],[1,1],[1,2],[2,0]],
+  I: [[0,0],[0,1],[0,2],[0,3],[0,4]],
+  L: [[0,0],[0,1],[0,2],[0,3],[1,3]],
+  P: [[0,0],[1,0],[0,1],[1,1],[0,2]],
+  N: [[0,0],[0,1],[1,1],[1,2],[1,3]],
+  T: [[0,0],[1,0],[2,0],[1,1],[1,2]],
+  U: [[0,0],[1,0],[2,0],[0,1],[2,1]],
+  V: [[0,0],[0,1],[0,2],[1,2],[2,2]],
+  W: [[0,0],[1,0],[1,1],[2,1],[2,2]],
+  X: [[1,0],[0,1],[1,1],[2,1],[1,2]],
+  Y: [[0,0],[0,1],[0,2],[0,3],[1,2]],
+  // ✅ senin emoji Z: 🟦🟦⬜ / ⬜🟦⬜ / ⬜🟦🟦
+  Z: [[0,0],[1,0],[1,1],[1,2],[2,2]],
+};
+const COLORS = {
+  F:"#f97316", I:"#22c55e", L:"#3b82f6", P:"#a855f7",
+  N:"#ef4444", T:"#06b6d4", U:"#f59e0b", V:"#10b981",
+  W:"#8b5cf6", X:"#0ea5e9", Y:"#84cc16", Z:"#e11d48"
+};
+
+function normalize(cells){
+  let minX=Infinity, minY=Infinity;
+  for(const [x,y] of cells){ if(x<minX)minX=x; if(y<minY)minY=y; }
+  const out = cells.map(([x,y])=>[x-minX,y-minY]);
+  out.sort((a,b)=>(a[1]-b[1])||(a[0]-b[0]));
+  return out;
+}
+function rotate90(cells){ return cells.map(([x,y])=>[y,-x]); }
+function reflectX(cells){ return cells.map(([x,y])=>[-x,y]); }
+function keyOf(cells){ return cells.map(([x,y])=>`${x},${y}`).join(";"); }
+function uniqueOrientations(cells, allowReflections=true){
+  const out=[], seen=new Set();
+  let r=cells;
+  for(let i=0;i<4;i++){
+    const n1=normalize(r), k1=keyOf(n1);
+    if(!seen.has(k1)){ seen.add(k1); out.push(n1); }
+    if(allowReflections){
+      const n2=normalize(reflectX(r)), k2=keyOf(n2);
+      if(!seen.has(k2)){ seen.add(k2); out.push(n2); }
+    }
+    r=rotate90(r);
+  }
+  return out;
+}
+function bounds(cells){
+  let maxX=0,maxY=0;
+  for(const [x,y] of cells){ if(x>maxX)maxX=x; if(y>maxY)maxY=y; }
+  return {w:maxX+1, h:maxY+1};
+}
+
+const boardCanvas = document.getElementById("board");
+const palCanvas   = document.getElementById("palette");
+const boardPanel  = document.getElementById("boardPanel");
+const bctx = boardCanvas.getContext("2d");
+const pctx = palCanvas.getContext("2d");
+
+const board = { cols: 8, rows: 8, cell: 44, pad: 16, labelPad: 26 };
+const palette = { cols: 3, gap: 14, cell: 26, pad: 16, itemW: 0, itemH: 0, slots: [] };
+
+const pieceDefs = Object.keys(PENTOMINOES).map(id => ({
+  id,
+  base: normalize(PENTOMINOES[id]),
+  orients: uniqueOrientations(PENTOMINOES[id], true)
+}));
+
+const paletteState = {};
+for (const d of pieceDefs) paletteState[d.id] = { cells: d.base };
+
+let paletteSelectedId = null;
+const usedPieces = new Set();
+let placed = [];
+let selected = null;
+let dragging = null;
+
+let diceBlocks = [];
+let isRolling = false;
+
+const boardSizeLabel = document.getElementById("boardSizeLabel");
+const selLabel = document.getElementById("selLabel");
+const btnRotate = document.getElementById("btnRotate");
+const btnMirror = document.getElementById("btnMirror");
+const btnDelete = document.getElementById("btnDelete");
+const btnReset  = document.getElementById("btnReset");
+
+const dieCol = document.getElementById("dieCol");
+const dieRow = document.getElementById("dieRow");
+const btnRoll = document.getElementById("btnRoll");
+const btnUndoDie = document.getElementById("btnUndoDie");
+const btnClearDice = document.getElementById("btnClearDice");
+const diceCount = document.getElementById("diceCount");
+const diceChips = document.getElementById("diceChips");
+
+const rowsSel = document.getElementById("rowsSel");
+const colsSel = document.getElementById("colsSel");
+
+function fillSelect(sel, def){
+  sel.innerHTML = "";
+  for(let v=4; v<=8; v++){
+    const o = document.createElement("option");
+    o.value = String(v);
+    o.textContent = String(v);
+    if(v===def) o.selected = true;
+    sel.appendChild(o);
+  }
+}
+fillSelect(rowsSel, board.rows);
+fillSelect(colsSel, board.cols);
+
+function cellsToWorld(cells, gx, gy){ return cells.map(([x,y]) => [x+gx, y+gy]); }
+function isInsideBoard(worldCells){
+  for(const [x,y] of worldCells){
+    if(x<0 || y<0 || x>=board.cols || y>=board.rows) return false;
+  }
+  return true;
+}
+function isBlockedByDice(x,y){ return diceBlocks.some(b => b.x===x && b.y===y); }
+
+function collides(worldCells, ignorePiece=null){
+  const occ = new Set();
+  for(const b of diceBlocks) occ.add(`${b.x},${b.y}`);
+  for(const pc of placed){
+    if(ignorePiece && pc === ignorePiece) continue;
+    const w = cellsToWorld(pc.cells, pc.gx, pc.gy);
+    for(const [x,y] of w) occ.add(`${x},${y}`);
+  }
+  for(const [x,y] of worldCells){
+    if(occ.has(`${x},${y}`)) return true;
+  }
+  return false;
+}
+
+function applyBoardSize(){
+  board.rows = parseInt(rowsSel.value, 10);
+  board.cols = parseInt(colsSel.value, 10);
+
+  placed = placed.filter(pc => isInsideBoard(cellsToWorld(pc.cells, pc.gx, pc.gy)));
+  diceBlocks = diceBlocks.filter(b => b.x < board.cols && b.y < board.rows);
+
+  usedPieces.clear();
+  for(const pc of placed) usedPieces.add(pc.id);
+  if(selected && !placed.includes(selected)) selected = null;
+
+  fitCanvases();
+  updateDiceUI();
+  scheduleScale();
+}
+rowsSel.addEventListener("change", applyBoardSize);
+colsSel.addEventListener("change", applyBoardSize);
+
+function getBoardCanvasMaxHeight(){
+  const h3 = boardPanel.querySelector("h3");
+  const footer = boardPanel.querySelector(".footer");
+  const padTopBottom = 24;
+  const gaps = 18;
+  const panelH = boardPanel.clientHeight;
+  const h3H = h3 ? h3.offsetHeight : 0;
+  const fH  = footer ? footer.offsetHeight : 0;
+  const usable = panelH - h3H - fH - padTopBottom - gaps;
+  return Math.max(180, usable);
+}
+
+function fitCanvases(){
+  const boardWidth = boardCanvas.parentElement.clientWidth;
+
+  const maxCanvasH = getBoardCanvasMaxHeight();
+  const usableH = maxCanvasH - (board.pad*2 + board.labelPad);
+  const idealCellH = Math.floor(usableH / board.rows);
+
+  const usableW = boardWidth - (board.pad*2 + board.labelPad);
+  const idealCellW = Math.floor(usableW / board.cols);
+
+  const ideal = Math.min(idealCellW, idealCellH);
+  board.cell = Math.max(14, Math.min(56, ideal));
+
+  const gridW = board.cols * board.cell;
+  const gridH = board.rows * board.cell;
+  boardCanvas.width  = board.pad*2 + board.labelPad + gridW;
+  boardCanvas.height = board.pad*2 + board.labelPad + gridH;
+
+  const palWidth = palCanvas.parentElement.clientWidth;
+  palette.cols = (palWidth >= 520) ? 6 : (palWidth >= 360 ? 4 : 3);
+
+  const palCell = Math.max(16, Math.min(32, Math.floor((palWidth - 2*palette.pad - (palette.cols-1)*palette.gap) / (palette.cols*5))));
+  palette.cell = palCell;
+
+  palette.itemW = palette.cell*5;
+  palette.itemH = palette.cell*5;
+
+  const rowsNeeded = Math.ceil(pieceDefs.length / palette.cols);
+  const pw = palette.pad*2 + palette.cols*palette.itemW + (palette.cols-1)*palette.gap;
+  const ph = palette.pad*2 + rowsNeeded*palette.itemH + (rowsNeeded-1)*palette.gap;
+
+  palCanvas.width = Math.max(palWidth, pw);
+  palCanvas.height = ph;
+
+  palette.slots = [];
+  for(let i=0;i<pieceDefs.length;i++){
+    const r = Math.floor(i / palette.cols);
+    const c = i % palette.cols;
+    const x = palette.pad + c*(palette.itemW + palette.gap);
+    const y = palette.pad + r*(palette.itemH + palette.gap);
+    palette.slots.push({ id: pieceDefs[i].id, x, y, w: palette.itemW, h: palette.itemH });
+  }
+
+  drawAll();
+}
+
+window.addEventListener("resize", ()=>{
+  fitCanvases();
+  scheduleScale();
+});
+
+function clear(ctx, w, h){ ctx.clearRect(0,0,w,h); }
+function roundRect(ctx, x, y, w, h, r){
+  const rr = Math.min(r, w/2, h/2);
+  ctx.beginPath();
+  ctx.moveTo(x+rr, y);
+  ctx.arcTo(x+w, y, x+w, y+h, rr);
+  ctx.arcTo(x+w, y+h, x, y+h, rr);
+  ctx.arcTo(x, y+h, x, y, rr);
+  ctx.arcTo(x, y, x+w, y, rr);
+  ctx.closePath();
+}
+function drawCells(ctx, cells, ox, oy, cell, color, stroke="#111827", alpha=1){
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2;
+  for(const [x,y] of cells){
+    const px = ox + x*cell;
+    const py = oy + y*cell;
+    const r = Math.max(5, Math.floor(cell*0.18));
+    roundRect(ctx, px+1, py+1, cell-2, cell-2, r);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawGrid(ctx, x0, y0, cols, rows, cell){
+  ctx.save();
+  ctx.translate(x0, y0);
+  ctx.strokeStyle = "#e5e7eb";
+  ctx.lineWidth = 1;
+  for(let x=0;x<=cols;x++){
+    ctx.beginPath();
+    ctx.moveTo(x*cell, 0);
+    ctx.lineTo(x*cell, rows*cell);
+    ctx.stroke();
+  }
+  for(let y=0;y<=rows;y++){
+    ctx.beginPath();
+    ctx.moveTo(0, y*cell);
+    ctx.lineTo(cols*cell, y*cell);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawBoardLabels(ctx, x0, y0, cols, rows, cell){
+  ctx.save();
+  ctx.fillStyle = "#6b7280";
+  ctx.font = "900 12px system-ui,-apple-system,Segoe UI,Roboto,Arial";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  const topY = y0 - board.labelPad/2;
+  for(let c=0;c<cols;c++){
+    const letter = String.fromCharCode(65 + c);
+    const cx = x0 + c*cell + cell/2;
+    ctx.fillText(letter, cx, topY);
+  }
+
+  const leftX = x0 - board.labelPad/2;
+  for(let r=0;r<rows;r++){
+    const num = String(r+1);
+    const cy = y0 + r*cell + cell/2;
+    ctx.fillText(num, leftX, cy);
+  }
+  ctx.restore();
+}
+
+function drawBoard(){
+  clear(bctx, boardCanvas.width, boardCanvas.height);
+  const gridX = board.pad + board.labelPad;
+  const gridY = board.pad + board.labelPad;
+
+  bctx.save();
+  bctx.fillStyle = "#ffffff";
+  roundRect(bctx, board.pad, board.pad, boardCanvas.width-board.pad*2, boardCanvas.height-board.pad*2, 14);
+  bctx.fill();
+  bctx.restore();
+
+  drawBoardLabels(bctx, gridX, gridY, board.cols, board.rows, board.cell);
+  drawGrid(bctx, gridX, gridY, board.cols, board.rows, board.cell);
+
+  for(const b of diceBlocks){
+    const ox = gridX + b.x*board.cell;
+    const oy = gridY + b.y*board.cell;
+    drawCells(bctx, [[0,0]], ox, oy, board.cell, "#9ca3af", "#111827", 1);
+
+    bctx.save();
+    bctx.fillStyle = "#111827";
+    bctx.textAlign = "center";
+    bctx.textBaseline = "middle";
+    const fs = Math.max(9, Math.floor(board.cell * 0.33));
+    bctx.font = `900 ${fs}px system-ui,-apple-system,Segoe UI,Roboto,Arial`;
+    bctx.fillText(b.label, ox + board.cell/2, oy + board.cell/2);
+    bctx.restore();
+  }
+
+  for(const pc of placed){
+    const ox = gridX + pc.gx*board.cell;
+    const oy = gridY + pc.gy*board.cell;
+    const isSel = (selected === pc);
+    drawCells(bctx, pc.cells, ox, oy, board.cell, pc.color, "#111827", 1);
+    if(isSel){
+      const bb = bounds(pc.cells);
+      bctx.save();
+      bctx.strokeStyle = "#111827";
+      bctx.lineWidth = 2;
+      bctx.setLineDash([6,4]);
+      bctx.strokeRect(ox, oy, bb.w*board.cell, bb.h*board.cell);
+      bctx.restore();
+    }
+  }
+
+  if(dragging && dragging.ghostCells){
+    const {ghostCells, ghostGX, ghostGY, validDrop, piece} = dragging;
+    const ox = gridX + ghostGX*board.cell;
+    const oy = gridY + ghostGY*board.cell;
+    const alpha = validDrop ? 0.55 : 0.22;
+    const stroke = validDrop ? "#111827" : "#ef4444";
+    drawCells(bctx, ghostCells, ox, oy, board.cell, COLORS[piece.id], stroke, alpha);
+  }
+}
+
+function drawPalette(){
+  clear(pctx, palCanvas.width, palCanvas.height);
+  pctx.save();
+  pctx.strokeStyle = "#e5e7eb";
+  pctx.fillStyle = "#ffffff";
+
+  for(const s of palette.slots){
+    roundRect(pctx, s.x, s.y, s.w, s.h, 14);
+    pctx.fill();
+    pctx.stroke();
+
+    const disabled = usedPieces.has(s.id);
+    const isPalSel = (paletteSelectedId === s.id);
+
+    if (isPalSel) {
+      pctx.save();
+      pctx.strokeStyle = "#111827";
+      pctx.lineWidth = 3;
+      roundRect(pctx, s.x+2, s.y+2, s.w-4, s.h-4, 14);
+      pctx.stroke();
+      pctx.restore();
+    }
+
+    const def = pieceDefs.find(d=>d.id===s.id);
+    const cells = (paletteState[s.id]?.cells || def.base);
+    const bb = bounds(cells);
+
+    const cell = palette.cell;
+    const shapeW = bb.w * cell;
+    const shapeH = bb.h * cell;
+    const ox = s.x + Math.floor((s.w - shapeW)/2);
+    const oy = s.y + Math.floor((s.h - shapeH)/2);
+
+    drawCells(pctx, cells, ox, oy, cell, COLORS[s.id], "#111827", disabled ? 0.22 : 1);
+
+    pctx.save();
+    pctx.fillStyle = disabled ? "#9ca3af" : "#111827";
+    pctx.font = "900 14px system-ui,-apple-system,Segoe UI,Roboto,Arial";
+    pctx.fillText(s.id, s.x + 10, s.y + 18);
+    pctx.restore();
+  }
+
+  pctx.restore();
+}
+function drawAll(){ drawBoard(); drawPalette(); updateUI(); }
+
+function pickPieceAtBoard(px, py){
+  const gridX = board.pad + board.labelPad;
+  const gridY = board.pad + board.labelPad;
+
+  for(let i=placed.length-1;i>=0;i--){
+    const pc = placed[i];
+    const ox = gridX + pc.gx*board.cell;
+    const oy = gridY + pc.gy*board.cell;
+    const bb = bounds(pc.cells);
+    const w = bb.w*board.cell, h=bb.h*board.cell;
+
+    if(px>=ox && px<=ox+w && py>=oy && py<=oy+h){
+      const gx = Math.floor((px - gridX)/board.cell);
+      const gy = Math.floor((py - gridY)/board.cell);
+      const localX = gx - pc.gx;
+      const localY = gy - pc.gy;
+      if(pc.cells.some(([x,y])=>x===localX && y===localY)) return pc;
+    }
+  }
+  return null;
+}
+function pickPaletteSlot(px, py){
+  for(const s of palette.slots){
+    if(px>=s.x && px<=s.x+s.w && py>=s.y && py<=s.y+s.h) return s;
+  }
+  return null;
+}
+function getPos(evt, canvas){
+  const rect = canvas.getBoundingClientRect();
+  const x = (evt.clientX - rect.left) * (canvas.width / rect.width);
+  const y = (evt.clientY - rect.top)  * (canvas.height / rect.height);
+  return {x,y};
+}
+
+function startDragFromPalette(slot){
+  if (usedPieces.has(slot.id)) return;
+  const def = pieceDefs.find(d=>d.id===slot.id);
+  const startCells = paletteState[def.id]?.cells || def.base;
+  dragging = { from:"palette", piece:{ id:def.id, cells:startCells }, ghostCells:null, ghostGX:0, ghostGY:0, validDrop:false };
+}
+function startDragFromBoard(pc, px, py){
+  selected = pc;
+  paletteSelectedId = null;
+
+  const gridX = board.pad + board.labelPad;
+  const gridY = board.pad + board.labelPad;
+  const ox = gridX + pc.gx*board.cell;
+  const oy = gridY + pc.gy*board.cell;
+
+  dragging = {
+    from:"board",
+    piece: { id: pc.id, cells: pc.cells },
+    boardPieceRef: pc,
+    offsetX: px - ox,
+    offsetY: py - oy,
+    ghostCells: pc.cells,
+    ghostGX: pc.gx,
+    ghostGY: pc.gy,
+    validDrop: true
+  };
+}
+function updateDragOnBoard(px, py){
+  if(!dragging) return;
+
+  const gridX = board.pad + board.labelPad;
+  const gridY = board.pad + board.labelPad;
+
+  const gx = Math.floor((px - gridX) / board.cell);
+  const gy = Math.floor((py - gridY) / board.cell);
+
+  let baseGX = gx, baseGY = gy;
+  if(dragging.from==="board"){
+    const offGX = Math.floor(dragging.offsetX / board.cell);
+    const offGY = Math.floor(dragging.offsetY / board.cell);
+    baseGX = gx - offGX;
+    baseGY = gy - offGY;
+  }
+
+  const cells = dragging.piece.cells;
+  const world = cellsToWorld(cells, baseGX, baseGY);
+  const inside = isInsideBoard(world);
+  const col = collides(world, dragging.from==="board" ? dragging.boardPieceRef : null);
+
+  dragging.ghostCells = cells;
+  dragging.ghostGX = baseGX;
+  dragging.ghostGY = baseGY;
+  dragging.validDrop = inside && !col;
+
+  drawBoard();
+}
+function commitDrop(){
+  if(!dragging) return;
+
+  if(dragging.validDrop){
+    if(dragging.from==="palette"){
+      placed.push({ id: dragging.piece.id, cells: dragging.piece.cells, gx: dragging.ghostGX, gy: dragging.ghostGY, color: COLORS[dragging.piece.id] });
+      usedPieces.add(dragging.piece.id);
+      selected = placed[placed.length-1];
+      paletteSelectedId = null;
+    } else {
+      const pc = dragging.boardPieceRef;
+      pc.gx = dragging.ghostGX;
+      pc.gy = dragging.ghostGY;
+      selected = pc;
+      const idx = placed.indexOf(pc);
+      if(idx>=0){ placed.splice(idx,1); placed.push(pc); }
+    }
+  }
+
+  dragging = null;
+  drawAll();
+}
+
+function rotateSelected(){
+  if (selected) {
+    const def = pieceDefs.find(d=>d.id===selected.id);
+    const orients = def.orients;
+    const curKey = keyOf(normalize(selected.cells));
+    let idx = orients.findIndex(o => keyOf(o)===curKey);
+    if(idx<0) idx=0;
+    const next = orients[(idx+1)%orients.length];
+
+    const world = cellsToWorld(next, selected.gx, selected.gy);
+    if(isInsideBoard(world) && !collides(world, selected)) selected.cells = next;
+    drawAll();
+    return;
+  }
+
+  if (paletteSelectedId) {
+    const def = pieceDefs.find(d=>d.id===paletteSelectedId);
+    const orients = def.orients;
+    const curCells = paletteState[paletteSelectedId].cells;
+    const curKey = keyOf(normalize(curCells));
+    let idx = orients.findIndex(o => keyOf(o)===curKey);
+    if(idx<0) idx=0;
+    paletteState[paletteSelectedId].cells = orients[(idx+1)%orients.length];
+    drawAll();
+  }
+}
+function mirrorSelected(){
+  if (selected) {
+    const mirrored = normalize(reflectX(selected.cells));
+    const world = cellsToWorld(mirrored, selected.gx, selected.gy);
+    if(isInsideBoard(world) && !collides(world, selected)) selected.cells = mirrored;
+    drawAll();
+    return;
+  }
+  if (paletteSelectedId) {
+    paletteState[paletteSelectedId].cells = normalize(reflectX(paletteState[paletteSelectedId].cells));
+    drawAll();
+  }
+}
+function deleteSelected(){
+  if(selected){
+    const idx = placed.indexOf(selected);
+    if(idx>=0){ placed.splice(idx,1); usedPieces.delete(selected.id); }
+    selected = null;
+    drawAll();
+    return;
+  }
+  if(paletteSelectedId){
+    const def = pieceDefs.find(d=>d.id===paletteSelectedId);
+    paletteState[paletteSelectedId].cells = def.base;
+    paletteSelectedId = null;
+    drawAll();
+  }
+}
+
+function updateUI(){
+  boardSizeLabel.textContent = `${board.cols}×${board.rows}`;
+  const hasSel = !!selected || !!paletteSelectedId;
+  btnRotate.disabled = !hasSel;
+  btnMirror.disabled = !hasSel;
+  btnDelete.disabled = !hasSel;
+  selLabel.textContent = selected ? selected.id : (paletteSelectedId ? `palette:${paletteSelectedId}` : "yok");
+}
+
+function colLetter(x){ return String.fromCharCode(65 + x); }
+function labelOf(x,y){ return `${colLetter(x)}${y+1}`; }
+
+function canPlaceDieAt(x,y){
+  if(x<0||y<0||x>=board.cols||y>=board.rows) return false;
+  if(isBlockedByDice(x,y)) return false;
+  for(const pc of placed){
+    const w = cellsToWorld(pc.cells, pc.gx, pc.gy);
+    if(w.some(([cx,cy])=>cx===x && cy===y)) return false;
+  }
+  return true;
+}
+function rollDiceOnce(){
+  const x = Math.floor(Math.random()*board.cols);
+  const y = Math.floor(Math.random()*board.rows);
+  return {x,y,label:labelOf(x,y)};
+}
+function animateDiceThenPlace(pick){
+  if(isRolling) return;
+  isRolling = true;
+
+  btnRoll.disabled = true;
+  btnUndoDie.disabled = true;
+  btnClearDice.disabled = true;
+
+  dieCol.classList.add("rolling");
+  dieRow.classList.add("rolling");
+
+  const start = performance.now();
+  const duration = 850;
+
+  const tick = () => {
+    const t = performance.now() - start;
+    const rx = Math.floor(Math.random() * board.cols);
+    const ry = Math.floor(Math.random() * board.rows);
+    dieCol.textContent = colLetter(rx);
+    dieRow.textContent = String(ry + 1);
+
+    if(t < duration){
+      requestAnimationFrame(tick);
+    } else {
+      dieCol.textContent = colLetter(pick.x);
+      dieRow.textContent = String(pick.y + 1);
+
+      dieCol.classList.remove("rolling");
+      dieRow.classList.remove("rolling");
+
+      diceBlocks.push(pick);
+
+      isRolling = false;
+      updateDiceUI();
+      drawAll();
+    }
+  };
+  requestAnimationFrame(tick);
+}
+function rollAndPlaceDie(){
+  if(diceBlocks.length >= 4) return;
+
+  let pick = null;
+  for(let tries=0; tries<60; tries++){
+    const r = rollDiceOnce();
+    if(canPlaceDieAt(r.x, r.y)){ pick = r; break; }
+  }
+  if(!pick) return;
+
+  animateDiceThenPlace(pick);
+}
+function removeDieByIndex(idx){
+  if(idx<0 || idx>=diceBlocks.length) return;
+  diceBlocks.splice(idx,1);
+  updateDiceUI();
+  drawAll();
+}
+function updateDiceUI(){
+  diceCount.textContent = `${diceBlocks.length}/4`;
+  const hasAny = diceBlocks.length > 0;
+  btnUndoDie.disabled = isRolling || !hasAny;
+  btnClearDice.disabled = isRolling || !hasAny;
+  btnRoll.disabled = isRolling || (diceBlocks.length >= 4);
+
+  diceChips.innerHTML = "";
+  diceBlocks.forEach((b, idx)=>{
+    const chip = document.createElement("div");
+    chip.className = "chip";
+    chip.title = "Kaldırmak için tıkla";
+    chip.innerHTML = `<span>${b.label}</span><small>×</small>`;
+    chip.addEventListener("click", ()=>removeDieByIndex(idx));
+    diceChips.appendChild(chip);
+  });
+}
+
+btnRotate.addEventListener("click", rotateSelected);
+btnMirror.addEventListener("click", mirrorSelected);
+btnDelete.addEventListener("click", deleteSelected);
+
+btnRoll.addEventListener("click", rollAndPlaceDie);
+btnUndoDie.addEventListener("click", ()=>removeDieByIndex(diceBlocks.length-1));
+btnClearDice.addEventListener("click", ()=>{
+  diceBlocks = [];
+  updateDiceUI();
+  drawAll();
+});
+
+btnReset.addEventListener("click", ()=>{
+  placed = [];
+  selected = null;
+  dragging = null;
+  usedPieces.clear();
+  paletteSelectedId = null;
+  for(const d of pieceDefs) paletteState[d.id].cells = d.base;
+
+  diceBlocks = [];
+  isRolling = false;
+  dieCol.classList.remove("rolling");
+  dieRow.classList.remove("rolling");
+  updateDiceUI();
+
+  drawAll();
+  scheduleScale();
+});
+
+window.addEventListener("keydown", (e)=>{
+  if(e.key==="r" || e.key==="R") rotateSelected();
+  if(e.key==="m" || e.key==="M") mirrorSelected();
+  if(e.key==="Delete" || e.key==="Backspace") deleteSelected();
+});
+
+function attachPointer(canvas, onDown, onMove, onUp){
+  canvas.addEventListener("pointerdown", (e)=>{ canvas.setPointerCapture(e.pointerId); onDown(e); });
+  canvas.addEventListener("pointermove", onMove);
+  canvas.addEventListener("pointerup", (e)=>onUp(e));
+  canvas.addEventListener("pointercancel", (e)=>onUp(e));
+}
+attachPointer(boardCanvas,
+  (e)=>{
+    const {x,y} = getPos(e, boardCanvas);
+    const hit = pickPieceAtBoard(x,y);
+    if(hit) startDragFromBoard(hit, x, y);
+    else { selected = null; drawAll(); }
+  },
+  (e)=>{
+    if(!dragging) return;
+    const {x,y} = getPos(e, boardCanvas);
+    updateDragOnBoard(x,y);
+  },
+  ()=>{
+    if(!dragging) return;
+    commitDrop();
+  }
+);
+attachPointer(palCanvas,
+  (e)=>{
+    const {x,y} = getPos(e, palCanvas);
+    const slot = pickPaletteSlot(x,y);
+    if(slot){
+      if(!usedPieces.has(slot.id)){
+        paletteSelectedId = slot.id;
+        selected = null;
+        drawAll();
+      }
+      startDragFromPalette(slot);
+    }
+  },
+  ()=>{},
+  ()=>{}
+);
+
+window.addEventListener("pointermove", (e)=>{
+  if(!dragging) return;
+  const rect = boardCanvas.getBoundingClientRect();
+  const inside = (e.clientX>=rect.left && e.clientX<=rect.right && e.clientY>=rect.top && e.clientY<=rect.bottom);
+  if(!inside) return;
+  const {x,y} = getPos(e, boardCanvas);
+  updateDragOnBoard(x,y);
+});
+window.addEventListener("pointerup", (e)=>{
+  if(!dragging) return;
+  const rect = boardCanvas.getBoundingClientRect();
+  const inside = (e.clientX>=rect.left && e.clientX<=rect.right && e.clientY>=rect.top && e.clientY<=rect.bottom);
+  if(inside) commitDrop();
+  else { dragging=null; drawAll(); }
+});
+
+/* INIT */
+fitCanvases();
+updateDiceUI();
+updateUIScale(); // ilk açılışta ölçekle
+
+// ölçek değişince kanvaslar yeniden fit olsun (özellikle bazı tarayıcılarda)
+setTimeout(()=>{ fitCanvases(); updateUIScale(); }, 50);
+</script>
+</body>
+</html>
