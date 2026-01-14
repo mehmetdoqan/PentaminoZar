@@ -13,7 +13,7 @@
     --shadow:0 10px 30px rgba(0,0,0,.08);
     --radius:18px;
 
-    /* ✅ Otomatik ölçek (JS ayarlıyor) */
+    /* ✅ Auto-fit scale (JS ayarlıyor) */
     --uiScale: 1;
   }
   *{box-sizing:border-box}
@@ -30,16 +30,16 @@
   .scaleRoot{
     transform: scale(var(--uiScale));
     transform-origin: top center;
-    /* ölçekleyince yanlarda boşluk olmasın diye genişliği telafi et */
     width: calc(100% / var(--uiScale));
     margin: 0 auto;
+      overflow: hidden;
   }
 
   /* ✅ wrap tam ekran kolon */
   .wrap{
     max-width:1200px;
     margin:auto;
-    height:100vh;
+    min-min-height:100vh;
     padding:14px;
     display:flex;
     flex-direction:column;
@@ -294,43 +294,91 @@
 
 <script>
 /* =========================
-   ✅ AUTO FIT SCALE (PC)
-   - İçerik yüksekliği 100vh'yi aşıyorsa otomatik küçültür
+   ✅ AUTO FIT SCALE (STABLE)
+   - PC'de hem yükseklik hem genişliğe göre sığdırır
+   - Titremeyi engellemek için:
+     * ResizeObserver sadece debounce eder
+     * Scale değişimi küçükse uygulanmaz
+     * updateUIScale içinde fitCanvases çağrılmaz (feedback loop kırılır)
 ========================= */
 const wrapEl = document.getElementById("wrap");
+
+let lastScale = 1;
+let isAutoFitting = false;
+
+function computeScale(){
+  // Ölçüm doğru olsun diye önce 1'e çek
+  document.documentElement.style.setProperty("--uiScale", "1");
+
+  const viewportW = window.innerWidth;
+  const viewportH = window.innerHeight;
+
+  // İçerik ölçümleri (wrap min-height:100vh olduğundan scroll ölçümleri güvenilir)
+  const contentW = wrapEl.scrollWidth;
+  const contentH = wrapEl.scrollHeight;
+
+  const sW = viewportW / Math.max(1, contentW);
+  const sH = viewportH / Math.max(1, contentH);
+
+  let s = Math.min(sW, sH);
+  s = Math.max(0.65, Math.min(1, s));
+  return s;
+}
+
+function applyScale(s){
+  // Minik dalgalanmalarda uygulama (titremeyi kes)
+  if (Math.abs(s - lastScale) < 0.006) return;
+  lastScale = s;
+  document.documentElement.style.setProperty("--uiScale", String(s));
+}
+
 function updateUIScale(){
   const isPC = window.matchMedia("(min-width: 768px)").matches;
   if(!isPC){
+    lastScale = 1;
     document.documentElement.style.setProperty("--uiScale", "1");
     return;
   }
 
-  // önce 1 yapıp ölç
-  document.documentElement.style.setProperty("--uiScale", "1");
-  // layout flush
-  void wrapEl.offsetHeight;
+  if(isAutoFitting) return;
+  isAutoFitting = true;
 
-  const viewportH = window.innerHeight;
-  const contentH = wrapEl.scrollHeight;
-
-  if(contentH <= viewportH){
-    document.documentElement.style.setProperty("--uiScale", "1");
-    return;
-  }
-
-  let s = viewportH / contentH;
-
-  // sınırlar: istersen min'i 0.7 yapabiliriz
-  s = Math.max(0.75, Math.min(1, s));
-  document.documentElement.style.setProperty("--uiScale", String(s));
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    try{
+      const s = computeScale();
+      applyScale(s);
+    } finally {
+      isAutoFitting = false;
+    }
+  }));
 }
 
 let scaleRaf = 0;
 function scheduleScale(){
   cancelAnimationFrame(scaleRaf);
-  scaleRaf = requestAnimationFrame(()=>updateUIScale());
+  scaleRaf = requestAnimationFrame(updateUIScale);
 }
 
+window.addEventListener("load", ()=>{
+  scheduleScale();
+  setTimeout(scheduleScale, 200);
+  setTimeout(scheduleScale, 500);
+});
+
+window.addEventListener("resize", ()=>{
+  // resize'da önce kanvasları yeniden oturt, sonra scale hesapla
+  fitCanvases();
+  scheduleScale();
+});
+
+// İçerik boyu değişince scale'i yeniden hesapla (debounce)
+let roTimer = 0;
+const ro = new ResizeObserver(()=>{
+  if(isAutoFitting) return;
+  clearTimeout(roTimer);
+  roTimer = setTimeout(()=>scheduleScale(), 80);
+});
+ro.observe(wrapEl);
 /* =========================
    12 Pentomino
 ========================= */
@@ -346,7 +394,7 @@ const PENTOMINOES = {
   W: [[0,0],[1,0],[1,1],[2,1],[2,2]],
   X: [[1,0],[0,1],[1,1],[2,1],[1,2]],
   Y: [[0,0],[0,1],[0,2],[0,3],[1,2]],
-  // ✅ senin emoji Z: 🟦🟦⬜ / ⬜🟦⬜ / ⬜🟦🟦
+  // ✅ Z: 🟦🟦⬜ / ⬜🟦⬜ / ⬜🟦🟦
   Z: [[0,0],[1,0],[1,1],[1,2],[2,2]],
 };
 const COLORS = {
@@ -355,6 +403,7 @@ const COLORS = {
   W:"#8b5cf6", X:"#0ea5e9", Y:"#84cc16", Z:"#e11d48"
 };
 
+/* ===== geometry ===== */
 function normalize(cells){
   let minX=Infinity, minY=Infinity;
   for(const [x,y] of cells){ if(x<minX)minX=x; if(y<minY)minY=y; }
@@ -385,6 +434,7 @@ function bounds(cells){
   return {w:maxX+1, h:maxY+1};
 }
 
+/* ===== canvas refs ===== */
 const boardCanvas = document.getElementById("board");
 const palCanvas   = document.getElementById("palette");
 const boardPanel  = document.getElementById("boardPanel");
@@ -399,7 +449,6 @@ const pieceDefs = Object.keys(PENTOMINOES).map(id => ({
   base: normalize(PENTOMINOES[id]),
   orients: uniqueOrientations(PENTOMINOES[id], true)
 }));
-
 const paletteState = {};
 for (const d of pieceDefs) paletteState[d.id] = { cells: d.base };
 
@@ -412,6 +461,7 @@ let dragging = null;
 let diceBlocks = [];
 let isRolling = false;
 
+/* ===== UI refs ===== */
 const boardSizeLabel = document.getElementById("boardSizeLabel");
 const selLabel = document.getElementById("selLabel");
 const btnRotate = document.getElementById("btnRotate");
@@ -484,6 +534,7 @@ function applyBoardSize(){
 rowsSel.addEventListener("change", applyBoardSize);
 colsSel.addEventListener("change", applyBoardSize);
 
+/* ===== fit canvases ===== */
 function getBoardCanvasMaxHeight(){
   const h3 = boardPanel.querySelector("h3");
   const footer = boardPanel.querySelector(".footer");
@@ -511,6 +562,7 @@ function fitCanvases(){
 
   const gridW = board.cols * board.cell;
   const gridH = board.rows * board.cell;
+
   boardCanvas.width  = board.pad*2 + board.labelPad + gridW;
   boardCanvas.height = board.pad*2 + board.labelPad + gridH;
 
@@ -542,11 +594,7 @@ function fitCanvases(){
   drawAll();
 }
 
-window.addEventListener("resize", ()=>{
-  fitCanvases();
-  scheduleScale();
-});
-
+/* ===== drawing ===== */
 function clear(ctx, w, h){ ctx.clearRect(0,0,w,h); }
 function roundRect(ctx, x, y, w, h, r){
   const rr = Math.min(r, w/2, h/2);
@@ -630,6 +678,7 @@ function drawBoard(){
   drawBoardLabels(bctx, gridX, gridY, board.cols, board.rows, board.cell);
   drawGrid(bctx, gridX, gridY, board.cols, board.rows, board.cell);
 
+  // Dice blocks (1x1) with labels
   for(const b of diceBlocks){
     const ox = gridX + b.x*board.cell;
     const oy = gridY + b.y*board.cell;
@@ -645,11 +694,13 @@ function drawBoard(){
     bctx.restore();
   }
 
+  // Placed pieces
   for(const pc of placed){
     const ox = gridX + pc.gx*board.cell;
     const oy = gridY + pc.gy*board.cell;
     const isSel = (selected === pc);
     drawCells(bctx, pc.cells, ox, oy, board.cell, pc.color, "#111827", 1);
+
     if(isSel){
       const bb = bounds(pc.cells);
       bctx.save();
@@ -661,6 +712,7 @@ function drawBoard(){
     }
   }
 
+  // Drag ghost
   if(dragging && dragging.ghostCells){
     const {ghostCells, ghostGX, ghostGY, validDrop, piece} = dragging;
     const ox = gridX + ghostGX*board.cell;
@@ -717,6 +769,7 @@ function drawPalette(){
 }
 function drawAll(){ drawBoard(); drawPalette(); updateUI(); }
 
+/* ===== picking & pointer ===== */
 function pickPieceAtBoard(px, py){
   const gridX = board.pad + board.labelPad;
   const gridY = board.pad + board.labelPad;
@@ -751,6 +804,7 @@ function getPos(evt, canvas){
   return {x,y};
 }
 
+/* ===== drag logic ===== */
 function startDragFromPalette(slot){
   if (usedPieces.has(slot.id)) return;
   const def = pieceDefs.find(d=>d.id===slot.id);
@@ -830,6 +884,7 @@ function commitDrop(){
   drawAll();
 }
 
+/* ===== rotate/mirror/delete ===== */
 function rotateSelected(){
   if (selected) {
     const def = pieceDefs.find(d=>d.id===selected.id);
@@ -842,6 +897,7 @@ function rotateSelected(){
     const world = cellsToWorld(next, selected.gx, selected.gy);
     if(isInsideBoard(world) && !collides(world, selected)) selected.cells = next;
     drawAll();
+    scheduleScale();
     return;
   }
 
@@ -854,6 +910,7 @@ function rotateSelected(){
     if(idx<0) idx=0;
     paletteState[paletteSelectedId].cells = orients[(idx+1)%orients.length];
     drawAll();
+    scheduleScale();
   }
 }
 function mirrorSelected(){
@@ -862,11 +919,13 @@ function mirrorSelected(){
     const world = cellsToWorld(mirrored, selected.gx, selected.gy);
     if(isInsideBoard(world) && !collides(world, selected)) selected.cells = mirrored;
     drawAll();
+    scheduleScale();
     return;
   }
   if (paletteSelectedId) {
     paletteState[paletteSelectedId].cells = normalize(reflectX(paletteState[paletteSelectedId].cells));
     drawAll();
+    scheduleScale();
   }
 }
 function deleteSelected(){
@@ -875,6 +934,7 @@ function deleteSelected(){
     if(idx>=0){ placed.splice(idx,1); usedPieces.delete(selected.id); }
     selected = null;
     drawAll();
+    scheduleScale();
     return;
   }
   if(paletteSelectedId){
@@ -882,9 +942,11 @@ function deleteSelected(){
     paletteState[paletteSelectedId].cells = def.base;
     paletteSelectedId = null;
     drawAll();
+    scheduleScale();
   }
 }
 
+/* ===== UI ===== */
 function updateUI(){
   boardSizeLabel.textContent = `${board.cols}×${board.rows}`;
   const hasSel = !!selected || !!paletteSelectedId;
@@ -893,7 +955,34 @@ function updateUI(){
   btnDelete.disabled = !hasSel;
   selLabel.textContent = selected ? selected.id : (paletteSelectedId ? `palette:${paletteSelectedId}` : "yok");
 }
+btnRotate.addEventListener("click", rotateSelected);
+btnMirror.addEventListener("click", mirrorSelected);
+btnDelete.addEventListener("click", deleteSelected);
 
+btnReset.addEventListener("click", ()=>{
+  placed = [];
+  selected = null;
+  dragging = null;
+  usedPieces.clear();
+  paletteSelectedId = null;
+  for(const d of pieceDefs) paletteState[d.id].cells = d.base;
+
+  diceBlocks = [];
+  isRolling = false;
+  dieCol.classList.remove("rolling");
+  dieRow.classList.remove("rolling");
+  updateDiceUI();
+
+  drawAll();
+  scheduleScale();
+});
+window.addEventListener("keydown", (e)=>{
+  if(e.key==="r" || e.key==="R") rotateSelected();
+  if(e.key==="m" || e.key==="M") mirrorSelected();
+  if(e.key==="Delete" || e.key==="Backspace") deleteSelected();
+});
+
+/* ===== dice ===== */
 function colLetter(x){ return String.fromCharCode(65 + x); }
 function labelOf(x,y){ return `${colLetter(x)}${y+1}`; }
 
@@ -946,6 +1035,7 @@ function animateDiceThenPlace(pick){
       isRolling = false;
       updateDiceUI();
       drawAll();
+      scheduleScale();
     }
   };
   requestAnimationFrame(tick);
@@ -967,6 +1057,7 @@ function removeDieByIndex(idx){
   diceBlocks.splice(idx,1);
   updateDiceUI();
   drawAll();
+  scheduleScale();
 }
 function updateDiceUI(){
   diceCount.textContent = `${diceBlocks.length}/4`;
@@ -985,55 +1076,29 @@ function updateDiceUI(){
     diceChips.appendChild(chip);
   });
 }
-
-btnRotate.addEventListener("click", rotateSelected);
-btnMirror.addEventListener("click", mirrorSelected);
-btnDelete.addEventListener("click", deleteSelected);
-
 btnRoll.addEventListener("click", rollAndPlaceDie);
 btnUndoDie.addEventListener("click", ()=>removeDieByIndex(diceBlocks.length-1));
 btnClearDice.addEventListener("click", ()=>{
   diceBlocks = [];
   updateDiceUI();
   drawAll();
-});
-
-btnReset.addEventListener("click", ()=>{
-  placed = [];
-  selected = null;
-  dragging = null;
-  usedPieces.clear();
-  paletteSelectedId = null;
-  for(const d of pieceDefs) paletteState[d.id].cells = d.base;
-
-  diceBlocks = [];
-  isRolling = false;
-  dieCol.classList.remove("rolling");
-  dieRow.classList.remove("rolling");
-  updateDiceUI();
-
-  drawAll();
   scheduleScale();
 });
 
-window.addEventListener("keydown", (e)=>{
-  if(e.key==="r" || e.key==="R") rotateSelected();
-  if(e.key==="m" || e.key==="M") mirrorSelected();
-  if(e.key==="Delete" || e.key==="Backspace") deleteSelected();
-});
-
+/* ===== pointer ===== */
 function attachPointer(canvas, onDown, onMove, onUp){
   canvas.addEventListener("pointerdown", (e)=>{ canvas.setPointerCapture(e.pointerId); onDown(e); });
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", (e)=>onUp(e));
   canvas.addEventListener("pointercancel", (e)=>onUp(e));
 }
+
 attachPointer(boardCanvas,
   (e)=>{
     const {x,y} = getPos(e, boardCanvas);
     const hit = pickPieceAtBoard(x,y);
     if(hit) startDragFromBoard(hit, x, y);
-    else { selected = null; drawAll(); }
+    else { selected = null; drawAll(); scheduleScale(); }
   },
   (e)=>{
     if(!dragging) return;
@@ -1043,8 +1108,10 @@ attachPointer(boardCanvas,
   ()=>{
     if(!dragging) return;
     commitDrop();
+    scheduleScale();
   }
 );
+
 attachPointer(palCanvas,
   (e)=>{
     const {x,y} = getPos(e, palCanvas);
@@ -1056,6 +1123,7 @@ attachPointer(palCanvas,
         drawAll();
       }
       startDragFromPalette(slot);
+      scheduleScale();
     }
   },
   ()=>{},
@@ -1076,15 +1144,15 @@ window.addEventListener("pointerup", (e)=>{
   const inside = (e.clientX>=rect.left && e.clientX<=rect.right && e.clientY>=rect.top && e.clientY<=rect.bottom);
   if(inside) commitDrop();
   else { dragging=null; drawAll(); }
+  scheduleScale();
 });
 
-/* INIT */
+/* ===== init ===== */
 fitCanvases();
 updateDiceUI();
-updateUIScale(); // ilk açılışta ölçekle
-
-// ölçek değişince kanvaslar yeniden fit olsun (özellikle bazı tarayıcılarda)
-setTimeout(()=>{ fitCanvases(); updateUIScale(); }, 50);
+scheduleScale();
+setTimeout(scheduleScale, 200);
+setTimeout(scheduleScale, 500);
 </script>
 </body>
 </html>
