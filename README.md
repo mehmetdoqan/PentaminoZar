@@ -44,6 +44,7 @@ Oyun; sürükle–bırak, döndürme, aynalama ve **zar ile koordinat üretme** 
 ---
 
 ## 🚀 Canlı Demo
+https://mehmetdoqan.github.io/PentaminoZar/
 
 GitHub Pages üzerinden çalışır:
 
